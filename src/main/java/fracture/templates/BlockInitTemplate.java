@@ -14,7 +14,7 @@ import generator.annotation.Template;
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 
-@GeneratorTarget(packageLocation="fracture.mod.init", generatedClassName="")
+@GeneratorTarget(packageLocation="fracture.mod.init", generatedClassName="BlockInit")
 public class BlockInitTemplate {
 	
 	@Literal

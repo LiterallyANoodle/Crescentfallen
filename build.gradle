@@ -3,8 +3,6 @@ buildscript {
         jcenter()
         maven { url = "https://files.minecraftforge.net/maven" }
         maven { url = "https://plugins.gradle.org/m2/" }
-        
-
     }
     dependencies {
         classpath 'net.ltgt.gradle:gradle-apt-plugin:0.18'
@@ -30,36 +28,13 @@ compileJava {
 minecraft {
     version = "1.12.2-14.23.5.2847"
     runDir = "run"
-    
-    // the mappings can be changed at any time, and must be in the following format.
-    // snapshot_YYYYMMDD   snapshot are built nightly.
-    // stable_#            stables are built at the discretion of the MCP team.
-    // Use non-default mappings at your own risk. they may not always work.
-    // simply re-run your setup task after changing the mappings to update your workspace.
     mappings = "stable_39"
-    // makeObfSourceJar = false // an Srg named sources jar is made by default. uncomment this to disable.
 }
+
 repositories {
-
-    //maven { url "https://maven.galacticraft.net/repository/legacy/" }
-
-    		//maven { url "https://minecraft.curseforge.com/api/maven" }
-
-	maven { url = "https://dvs1.progwml6.com/files/maven/" } // JEI
-
-
-    maven { url "https://www.cursemaven.com" } 
-    
-   
+    maven { url = "https://dvs1.progwml6.com/files/maven/" } // JEI
+    maven { url "https://www.cursemaven.com" }
     maven { url "https://minecraft.curseforge.com/api/maven" }
-
-//	 maven {
-//     		name = "LocalRepo"
-//    		url "file://${project.projectDir}/local_repo"
-//	 	  }
-
-    //mavenCentral()
-   //jcenter()
 }
 
 sourceSets {
@@ -67,142 +42,78 @@ sourceSets {
         java {
             srcDirs = ['src/processor/java']
         }
+        resources {
+            srcDirs = ['src/processor/resources']
+        }
     }
     main {
-        // Keeps your normal mod code separated
         java { srcDirs = ['src/main/java'] }
         resources { srcDirs = ['src/main/resources'] }
-        // Let your main mod code use the annotations compiled by the processor source set
         compileClasspath += sourceSets.processor.output
     }
 }
 
 dependencies {
-
-    //deobfCompile "dev.galacticraft:galacticraft-legacy:4.0.7"
-
-    // you may put jars on which you depend on in ./libs
-    // or you may define them like so..
-    //compile "some.group:artifact:version:classifier"
-    //compile "some.group:artifact:version"
-      
-    // real examples
-    //compile 'com.mod-buildcraft:buildcraft:6.0.8:dev'  // adds buildcraft to the dev env
-    //compile 'com.googlecode.efficient-java-matrix-library:ejml:0.24' // adds ejml to the dev env
-
-    // the 'provided' configuration is for optional dependencies that exist at compile-time but might not at runtime.
-    //provided 'com.mod-buildcraft:buildcraft:6.0.8:dev'
-
-    // the deobf configurations:  'deobfCompile' and 'deobfProvided' are the same as the normal compile and provided,
-    // except that these dependencies get remapped to your current MCP mappings
-    //deobfCompile 'com.mod-buildcraft:buildcraft:6.0.8:dev'
-    //deobfProvided 'com.mod-buildcraft:buildcraft:6.0.8:dev'
-   
-
-    //deobfCompile ('libs/galacticraft-legacy-4.0.7.jar')
-
-	//deobfCompile files('libs/galacticraft-legacy-4.0.7.jar')
-	deobfCompile "curse.maven:galacticraft-legacy-564236:6364107"
-  	
-  	deobfCompile "curse.maven:mekanism-268560:2835175"
-  	//https://www.cursemaven.com/curse/maven/galacticraft-legacy-329604/2703839/galacticraft-legacy-564236-6364107
-  	
-  	deobfCompile "curse.maven:applied-energistics-2-223794:2747063"
-  	
-  	deobfCompile "curse.maven:industrial-craft-242638:3078604"
-  	
-  	deobfCompile "curse.maven:geckolib-388172:3627498"
-  	
-  	//deobfCompile "noppes:customnpcs:1.12.2"
-  	
-  	deobfCompile "curse.maven:mjrlegendslib-284331:3344068"
-  	
-  	deobfCompile "curse.maven:extraplanets-241291:3031687"
-  	
+    deobfCompile "curse.maven:galacticraft-legacy-564236:6364107"
+    deobfCompile "curse.maven:mekanism-268560:2835175"
+    deobfCompile "curse.maven:applied-energistics-2-223794:2747063"
+    deobfCompile "curse.maven:industrial-craft-242638:3078604"
+    deobfCompile "curse.maven:geckolib-388172:3627498"
+    deobfCompile "curse.maven:mjrlegendslib-284331:3344068"
+    deobfCompile "curse.maven:extraplanets-241291:3031687"
     deobfCompile "mezz.jei:jei_1.12.2:4.16.1.302:api"
-    
     runtime "mezz.jei:jei_1.12.2:4.16.1.302"
-    
-  	
-  	//deobfCompile "mezz.jei:jei_1.12.2:4.16.1.302:api"
-  	//deobfCompile files("libs/CustomNPCs_1.12.2-(05Jul20).jar")
-  	//deobfCompile "curse.maven:custom-npcs-221826:2996912"
-	//compile "curse.maven:custom-npcs-221826:2992364"
-  	
-	//deobfCompile "curse.maven:buildcraft-"
-    // for more info...
-    // http://www.gradle.org/docs/current/userguide/artifact_dependencies_tutorial.html
-    // http://www.gradle.org/docs/current/userguide/dependency_management.html
-    
-    annotationProcessor 'com.google.auto.service:auto-service:1.1.1'
+
+    apt 'com.google.auto.service:auto-service:1.1.1'
     compileOnly 'com.google.auto.service:auto-service:1.1.1'
     implementation 'com.squareup:javapoet:1.13.0'
-    
+
     def jacksonVersion = '2.15.2'
     implementation "com.fasterxml.jackson.core:jackson-databind:${jacksonVersion}"
     implementation "com.fasterxml.jackson.datatype:jackson-datatype-jdk8:${jacksonVersion}"
     implementation "com.fasterxml.jackson.datatype:jackson-datatype-jsr310:${jacksonVersion}"
-    
-    // Dependencies specifically for compiling the PROCESSOR source set itself
-    processorCompile 'com.google.auto.service:auto-service:1.1.1'
-    processorApt 'com.google.auto.service:auto-service:1.1.1'
+
+    // Processor source set dependencies
     processorCompile 'com.squareup:javapoet:1.13.0'
     processorCompile "com.fasterxml.jackson.core:jackson-databind:${jacksonVersion}"
-	
-	// Self-referencing hack specifically for the Eclipse IDE task.
-    // It tells Eclipse to load your compiled bin folder as a processor,
-    // but relies on a lazy provider to keep Gradle's task graph clean!
-    implementation sourceSets.processor.output
+    processorCompile 'com.google.auto.service:auto-service-annotations:1.1.1'
 
+    // Make processor classes available to main source set
+    compile sourceSets.processor.output
 }
 
 processResources {
-    // this will ensure that this task is redone when the versions change.
     inputs.property "version", project.version
     inputs.property "mcversion", project.minecraft.version
 
-    // replace stuff in mcmod.info, nothing else
     from(sourceSets.main.resources.srcDirs) {
         include 'mcmod.info'
-                
-        // replace version and mcversion
         expand 'version':project.version, 'mcversion':project.minecraft.version
     }
-        
-    // copy everything else except the mcmod.info
+
     from(sourceSets.main.resources.srcDirs) {
         exclude 'mcmod.info'
     }
+
     configurations.all {
-    	resolutionStrategy {
-        	// Force the specific legacy Guava version Minecraft 1.12.2 / Forge expects
-        	force 'com.google.guava:guava:21.0'
-    	}
-	}
+        resolutionStrategy {
+            force 'com.google.guava:guava:21.0'
+        }
+    }
 }
 
-// 1. Define a task that packages your processor .class files into a JAR
+// Package processor and annotation classes plus the services file into one JAR
 task processorJar(type: Jar) {
     archiveName = "internal-processor.jar"
     destinationDir = file("${buildDir}/processor-jar")
     from sourceSets.processor.output
+    from('src/processor/resources') {
+        include 'META-INF/services/javax.annotation.processing.Processor'
+    }
 }
 
 compileJava.dependsOn processorJar
 
-configurations {
-    apt
-}
-
-dependencies {
-    apt files("${buildDir}/processor-jar/internal-processor.jar")
-}
-
-compileJava {
-    options.annotationProcessorPath = configurations.apt
-}
-
-// 2. Ensure Eclipse generation waits for the JAR to be created
 tasks.findByName('eclipse')?.dependsOn(processorJar)
 tasks.findByName('eclipseFactorypath')?.dependsOn(processorJar)
 
@@ -211,22 +122,31 @@ eclipse {
         plusConfigurations += [configurations.processorCompile]
     }
 
-    // Directly writes the generated JAR path straight into Eclipse's configuration
     factorypath {
         file {
             withXml { xmlProvider ->
                 def root = xmlProvider.asNode()
-                root.setValue([]) // Clear old broken entries
-                
-                // Point directly to the newly built internal-processor.jar
-                def jarPath = new File(project.buildDir, "processor-jar/internal-processor.jar").absolutePath
-                
+                root.children().clear()
+
+                // Processor JAR
                 root.appendNode('factorypathentry', [
                     kind: 'EXTJAR',
-                    id: jarPath,
+                    id: new File(project.buildDir, "processor-jar/internal-processor.jar").absolutePath,
                     enabled: 'true',
                     runInBatchMode: 'false'
                 ])
+
+                // JavaPoet and Jackson - needed for Eclipse to instantiate the processor
+                configurations.processorCompile.resolvedConfiguration.resolvedArtifacts
+                    .findAll { it.name == 'javapoet' || it.name.startsWith('jackson') }
+                    .each { artifact ->
+                        root.appendNode('factorypathentry', [
+                            kind: 'EXTJAR',
+                            id: artifact.file.absolutePath,
+                            enabled: 'true',
+                            runInBatchMode: 'false'
+                        ])
+                    }
             }
         }
     }
