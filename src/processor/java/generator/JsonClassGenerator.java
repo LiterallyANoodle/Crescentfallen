@@ -1,5 +1,8 @@
 package generator;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -24,7 +27,13 @@ import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
 import javax.tools.Diagnostic;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.auto.service.AutoService;
+import com.squareup.javapoet.CodeBlock;
+import com.squareup.javapoet.FieldSpec;
+import com.squareup.javapoet.MethodSpec;
+import com.squareup.javapoet.TypeSpec;
 
 import generator.annotation.GeneratorTarget;
 import generator.annotation.Literal;
@@ -36,8 +45,7 @@ public class JsonClassGenerator extends AbstractProcessor {
 	private Types typeUtils;
 	private Elements elementUtils;
 	private Filer filer;
-	private Messager messager; 
-	private Map<String, String> factoryClasses = new LinkedHashMap<String, String>();
+	private Messager messager;
 	
 	@Override
 	public synchronized void init(ProcessingEnvironment env) {
@@ -65,24 +73,67 @@ public class JsonClassGenerator extends AbstractProcessor {
 	@Override 
 	public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment roundEnv) {
 		
-		ProcessorResult preValidationResult = annotationPreValidation(roundEnv);
+		ProcessorResult finalResult = new ProcessorResult();
+		finalResult.merge(annotationPreValidation(roundEnv));
+		if (!finalResult.errored) {
+			finalResult.merge(buildAll(annotations, roundEnv));
+		}
+		
+		for (ProcessorMessage msg : finalResult.messages) {
+			messager.printMessage(msg.kind, msg.message, msg.element);
+		}
 		
 		return true;
 	}
 	
-	private boolean isValidJavaIdentifier(String name) {
-		if (null == name || "".equals(name)) {
-			return false;
-		}
-		if (!Character.isJavaIdentifierStart(name.charAt(0))) {
-			return false;
-		}
-		for (int i = 1; i < name.length(); i++) {
-			if (!Character.isJavaIdentifierPart(name.charAt(i))) {
-				return false;
+	private ProcessorResult buildAll(Set<? extends TypeElement> annotations, RoundEnvironment roundEnv) {
+		
+		ProcessorResult result = new ProcessorResult();
+		
+		for (Element generatorTargetElement : roundEnv.getElementsAnnotatedWith(GeneratorTarget.class)) {
+			
+			TypeElement generatorTargetClass  = (TypeElement) generatorTargetElement;
+			GeneratorTarget annotation = generatorTargetElement.getAnnotation(GeneratorTarget.class);
+			
+			// load data
+			List<JsonNode> data;
+			try {
+				
+				String projectRoot = processingEnv.getOptions().get("project.root");
+				File dataDir = new File(projectRoot, annotation.dataDirectory());
+				File[] jsonFiles = dataDir.listFiles((dir, name) -> name.endsWith(".json"));
+				
+				if (null == jsonFiles) {
+					result.error(
+							"@GeneratorTarget dataDirectory does not exist or is not a directory: " + annotation.dataDirectory(),
+							generatorTargetElement
+					);
+					continue;
+				}
+				
+				data = loadJson(jsonFiles);
+				
+			} catch (IOException e) {
+				result.error(
+						"@GeneratorTarget dataDirectory could not be read: " + e.getMessage(), 
+						generatorTargetElement
+				);
+				continue;
+			}		
+			
+			for (Element enclosed : generatorTargetClass.getEnclosedElements()) {
+				if (null != enclosed.getAnnotation(Template.class)) {
+					// invoke template 
+				}
+				if (null != enclosed.getAnnotation(Literal.class)) {
+					// copy literal
+				}
 			}
+			
 		}
-		return true;
+		
+		return result;
+		
 	}
 	
 	private ProcessorResult annotationPreValidation(RoundEnvironment roundEnv) {
@@ -210,6 +261,35 @@ public class JsonClassGenerator extends AbstractProcessor {
 		
 	}
 	
+	private boolean isValidJavaIdentifier(String name) {
+		if (null == name || "".equals(name)) {
+			return false;
+		}
+		if (!Character.isJavaIdentifierStart(name.charAt(0))) {
+			return false;
+		}
+		for (int i = 1; i < name.length(); i++) {
+			if (!Character.isJavaIdentifierPart(name.charAt(i))) {
+				return false;
+			}
+		}
+		return true;
+	}
+	
+	private List<JsonNode> loadJson(File[] jsonFiles) throws IOException {
+		
+		ObjectMapper objectMapper = new ObjectMapper();
+		List<JsonNode> jsonNodes = new ArrayList<JsonNode>();
+		for (File file : jsonFiles) {
+			jsonNodes.add(objectMapper.readTree(file));
+		}
+		
+		return jsonNodes;
+		
+	}
+	
+	private static enum LiteralKind { FIELD, METHOD, TYPE }
+	
 	private static class ProcessorMessage {
 		final Diagnostic.Kind kind;
 		final String message;
@@ -222,9 +302,46 @@ public class JsonClassGenerator extends AbstractProcessor {
 		}
 	}
 	
+	private static class AnySpec {
+		final FieldSpec field;
+		final MethodSpec method;
+		final TypeSpec type;
+		final CodeBlock literal;
+		final LiteralKind literalKind;
+		
+		AnySpec(FieldSpec field) { 
+			this.field = field; 
+			this.method = null;
+			this.type = null;
+			this.literal = null;
+			this.literalKind = null;
+		}
+		AnySpec(MethodSpec method) {
+			this.field = null;
+			this.method = method;
+			this.type = null;
+			this.literal = null;
+			this.literalKind = null;
+		}
+		AnySpec(TypeSpec type) { 
+			this.field = null;
+			this.method = null;
+			this.type = type;
+			this.literal = null;
+			this.literalKind = null; 
+		}
+		AnySpec(CodeBlock literal, LiteralKind kind) { 
+			this.field = null;
+			this.method = null;
+			this.type = null;
+			this.literal = literal;
+			this.literalKind = kind;
+		}	
+	}
+	
 	private static class ProcessorResult {
 		final List<ProcessorMessage> messages = new ArrayList<ProcessorMessage>();
-		// TODO add the list for builder results
+		final Map<Element, List<AnySpec>> members = new LinkedHashMap<Element, List<AnySpec>>();
 		boolean errored = false;
 		
 		void error(String message, Element element) {
@@ -250,8 +367,14 @@ public class JsonClassGenerator extends AbstractProcessor {
 
 	    void merge(ProcessorResult other) {
 	        messages.addAll(other.messages);
-//	        generatedTypes.addAll(other.generatedTypes);
 	        errored |= other.errored;
+	        for (Map.Entry<Element, List<AnySpec>> entry : other.members.entrySet()) {
+	        	if (members.containsKey(entry.getKey())) {
+	        		members.get(entry.getKey()).addAll(entry.getValue());
+	        	} else {
+	        		members.put(entry.getKey(), entry.getValue());
+	        	}
+	        }
 	    }
 	}
 
