@@ -2,7 +2,7 @@ package generator;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
+import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -100,12 +100,21 @@ public class JsonClassGenerator extends AbstractProcessor {
 			try {
 				
 				String projectRoot = processingEnv.getOptions().get("project.root");
+				if (null == projectRoot) {
+					result.error(
+							"project.root processor option is not set. " +
+							"For Eclipse: add processorOptions(['project.root': projectDir.absolutePath]) to the eclipse.jdt.apt block in build.gradle and re-run ./gradlew eclipse. " +
+							"For Gradle builds: add options.compilerArgs += [\"-Aproject.root=${projectDir}\"] to the compileJava block in build.gradle.",
+							generatorTargetElement
+					);
+					continue;
+				}
+				
 				File dataDir = new File(projectRoot, annotation.dataDirectory());
 				File[] jsonFiles = dataDir.listFiles((dir, name) -> name.endsWith(".json"));
-				
 				if (null == jsonFiles) {
 					result.error(
-							"@GeneratorTarget dataDirectory does not exist or is not a directory: " + annotation.dataDirectory(),
+							"@GeneratorTarget dataDirectory does not exist, is not a directory, or contains no files ending with .json: " + annotation.dataDirectory(),
 							generatorTargetElement
 					);
 					continue;
@@ -123,7 +132,7 @@ public class JsonClassGenerator extends AbstractProcessor {
 			
 			for (Element enclosed : generatorTargetClass.getEnclosedElements()) {
 				if (null != enclosed.getAnnotation(Template.class)) {
-					// invoke template 
+					result.merge(buildTemplates(enclosed, generatorTargetElement, data));
 				}
 				if (null != enclosed.getAnnotation(Literal.class)) {
 					// copy literal
@@ -133,6 +142,112 @@ public class JsonClassGenerator extends AbstractProcessor {
 		}
 		
 		return result;
+		
+	}
+	
+	private ProcessorResult buildTemplates(Element template, Element generatorTarget, List<JsonNode> data) {
+		
+		ProcessorResult result = new ProcessorResult();
+		
+		try {
+			
+			Class<?> templateClass = Class.forName(
+					((TypeElement) generatorTarget).getQualifiedName().toString()
+					);
+			
+			java.lang.reflect.Method method = templateClass.getMethod(template.getSimpleName().toString(), JsonNode.class);
+			
+			List<AnySpec> anySpecs = new ArrayList<>();
+			for (JsonNode node : data) {
+				
+				AnySpec anySpec;			
+				Object spec = method.invoke(null, node);
+				
+				if (spec instanceof FieldSpec) {
+					anySpec = new AnySpec((FieldSpec) spec);
+				} else if (spec instanceof MethodSpec) {
+					anySpec = new AnySpec((MethodSpec) spec);
+				} else if (spec instanceof TypeSpec) {
+					anySpec = new AnySpec((TypeSpec) spec);
+				} else {
+					result.error(
+							"@Template method returned an unexpected type",
+							template
+					);
+					return result;
+				}
+				
+				anySpecs.add(anySpec);
+				
+			}
+			
+			if (result.members.containsKey(generatorTarget)) {
+				result.members.get(generatorTarget).addAll(anySpecs);
+			} else {
+				result.members.put(generatorTarget, anySpecs);
+			}
+			
+		} catch (ClassNotFoundException e) {
+			result.error(
+					"@Template was unexpectedly not enclosed in a @GeneratorTarget: " + e.getMessage(),
+					template
+			);
+		} catch (NoSuchMethodException e) {
+			result.error(
+					"@Template was unexpectedly not applied to a method: " + e.getMessage(),
+					template
+			);
+		} catch (IllegalArgumentException e) {
+			result.error(
+					"@Template method unexpectedly had the wrong signature: " + e.getMessage(),
+					template
+			);
+		} catch (InvocationTargetException e) {
+			result.error(
+					"@Template method threw an exception: " + e.getCause().getMessage(),
+					template
+			);
+		} catch (IllegalAccessException e) {
+			result.error(
+					"@Target was unexpectedly an inaccessible method: " + e.getMessage(),
+					template
+			);
+		} catch (Exception e) {
+			result.error(
+					"@Template ran into an unexpected exception: " + e.getMessage(), 
+					template
+			);
+		}
+		
+		return result;
+	}
+	
+	private ProcessorResult buildLiterals(Element literal, Element generatorTarget) {
+		
+		ProcessorResult result = new ProcessorResult();
+		
+		LiteralKind kind;
+		switch (literal.getKind()) {
+			case FIELD: 
+				kind = LiteralKind.FIELD;
+				break;
+			case METHOD:
+				kind = LiteralKind.METHOD;
+				break;
+			case CLASS:
+				kind = LiteralKind.TYPE;
+				break;
+			default:
+				result.error(
+						"@Literal was an unexpected element kind: " + literal.getKind().toString(),
+						literal
+				);
+				return result;
+		}
+		
+		
+		
+		return result; 
 		
 	}
 	

@@ -23,7 +23,9 @@ archivesBaseName = "modid"
 sourceCompatibility = targetCompatibility = '1.8' // Need this here so eclipse task generates correctly.
 compileJava {
     sourceCompatibility = targetCompatibility = '1.8'
-    options.compilerArgs += ["-Aproject.root=${projectDir}"]
+    options.annotationProcessorPath = files("${buildDir}/processor-jar/internal-processor.jar")
+//    options.compilerArgs += ["-Aproject.root=${projectDir}", "-XDcompilePolicy=simple"]
+	options.compilerArgs += ["-Aproject.root=${projectDir}"]
 }
 
 minecraft {
@@ -78,6 +80,7 @@ dependencies {
     processorCompile 'com.squareup:javapoet:1.13.0'
     processorCompile "com.fasterxml.jackson.core:jackson-databind:${jacksonVersion}"
     processorCompile 'com.google.auto.service:auto-service-annotations:1.1.1'
+//    processorCompile files("${System.properties['java.home']}/../lib/tools.jar")
 
     // Make processor classes available to main source set
     compile sourceSets.processor.output
@@ -121,6 +124,12 @@ tasks.findByName('eclipseFactorypath')?.dependsOn(processorJar)
 eclipse {
     classpath {
         plusConfigurations += [configurations.processorCompile]
+    }
+    
+    jdt {
+        apt {
+            processorOptions(['project.root': projectDir.absolutePath])
+        }
     }
 
     factorypath {
