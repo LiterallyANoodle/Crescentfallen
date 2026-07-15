@@ -34,6 +34,7 @@ import com.squareup.javapoet.CodeBlock;
 import com.squareup.javapoet.FieldSpec;
 import com.squareup.javapoet.MethodSpec;
 import com.squareup.javapoet.TypeSpec;
+import com.sun.source.util.Trees;
 
 import generator.annotation.GeneratorTarget;
 import generator.annotation.Literal;
@@ -46,14 +47,26 @@ public class JsonClassGenerator extends AbstractProcessor {
 	private Elements elementUtils;
 	private Filer filer;
 	private Messager messager;
+	private Trees trees;
 	
 	@Override
 	public synchronized void init(ProcessingEnvironment env) {
+		
 		super.init(env);
 		typeUtils = env.getTypeUtils();
 		elementUtils = env.getElementUtils();
 		filer = env.getFiler();
 		messager = env.getMessager();
+		
+		// obtain Trees in an IDE-agnostic way
+		try {
+		    trees = Trees.instance(unwrapProcessingEnvironment(env));
+		} catch (IllegalArgumentException e) {
+		    trees = null;
+		    messager.printMessage(Diagnostic.Kind.NOTE, 
+		        "Trees unavailable. env class: " + env.getClass().getName());
+		}
+		
 	}
 	
 	@Override
@@ -257,6 +270,8 @@ public class JsonClassGenerator extends AbstractProcessor {
 		// AFTER validation, errored can be read to see if it is safe to generate the classes. 
 		ProcessorResult result = new ProcessorResult();
 		
+		// TODO add a validation NOTE for the processing environment
+		
 		for (Element generatorTargetElement : roundEnv.getElementsAnnotatedWith(GeneratorTarget.class)) {
 			
 			GeneratorTarget annotation = generatorTargetElement.getAnnotation(GeneratorTarget.class);
@@ -400,6 +415,29 @@ public class JsonClassGenerator extends AbstractProcessor {
 		}
 		
 		return jsonNodes;
+		
+	}
+	
+	private ProcessingEnvironment unwrapProcessingEnvironment(ProcessingEnvironment env) {
+		
+		try {
+			
+			// Eclipse
+			Class<?> apiWrappers = env.getClass()
+					.getClassLoader()
+					.loadClass("org.eclipse.jdt.internal.apt.pluggable.core.dispatch.IdeProcessingEnvImpl");
+			java.lang.reflect.Field delegateField = apiWrappers.getDeclaredField("_compilerEnv");
+			delegateField.setAccessible(true);
+			ProcessingEnvironment unwrapped = (ProcessingEnvironment) delegateField.get(env);
+			return (null != unwrapped) ? unwrapped : env;
+			
+		} catch (Throwable ignored) {
+			messager.printMessage(
+					Diagnostic.Kind.NOTE, 
+					"Problem unwrapping processing environment: " + ignored.getMessage()
+			);
+			return env; // not in an IDE compiler environment
+		}
 		
 	}
 	
