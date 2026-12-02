@@ -24,8 +24,7 @@ sourceCompatibility = targetCompatibility = '1.8' // Need this here so eclipse t
 compileJava {
     sourceCompatibility = targetCompatibility = '1.8'
     options.annotationProcessorPath = files("${buildDir}/processor-jar/internal-processor.jar")
-    options.compilerArgs += ["-Aproject.root=${projectDir}", "-XDcompilePolicy=simple"]
-//	options.compilerArgs += ["-Aproject.root=${projectDir}"]
+	options.compilerArgs += ["-Aproject.root=${projectDir}"]
 }
 
 minecraft {
@@ -82,14 +81,6 @@ dependencies {
     processorCompile "com.fasterxml.jackson.core:jackson-databind:${jacksonVersion}"
     processorCompile 'com.google.auto.service:auto-service-annotations:1.1.1'
     processorCompile files("${System.properties['java.home']}/../lib/tools.jar")
-    processorCompile('org.eclipse.jdt:org.eclipse.jdt.core:3.23.0') {
-        exclude group: 'org.eclipse.platform', module: 'org.eclipse.core.runtime'
-        exclude group: 'org.eclipse.platform', module: 'org.eclipse.equinox.common'
-        exclude group: 'org.eclipse.platform', module: 'org.eclipse.core.resources'
-    }
-    processorCompile 'org.eclipse.platform:org.eclipse.core.runtime:3.13.0'
-    processorCompile 'org.eclipse.platform:org.eclipse.equinox.common:3.10.0'
-    processorCompile 'org.eclipse.platform:org.eclipse.core.resources:3.12.0'
 
     // Make processor classes available to main source set
     compile sourceSets.processor.output

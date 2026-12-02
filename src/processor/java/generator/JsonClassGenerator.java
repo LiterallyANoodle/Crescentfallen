@@ -3,6 +3,7 @@ package generator;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Parameter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -30,14 +31,12 @@ import javax.tools.Diagnostic;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.auto.service.AutoService;
-import com.squareup.javapoet.CodeBlock;
 import com.squareup.javapoet.FieldSpec;
 import com.squareup.javapoet.MethodSpec;
 import com.squareup.javapoet.TypeSpec;
-import com.sun.source.util.Trees;
 
 import generator.annotation.GeneratorTarget;
-import generator.annotation.Literal;
+import generator.annotation.Once;
 import generator.annotation.Template;
 
 @AutoService(Processor.class)
@@ -47,7 +46,6 @@ public class JsonClassGenerator extends AbstractProcessor {
 	private Elements elementUtils;
 	private Filer filer;
 	private Messager messager;
-	private Trees trees;
 	
 	@Override
 	public synchronized void init(ProcessingEnvironment env) {
@@ -58,22 +56,13 @@ public class JsonClassGenerator extends AbstractProcessor {
 		filer = env.getFiler();
 		messager = env.getMessager();
 		
-		// obtain Trees in an IDE-agnostic way
-		try {
-		    trees = Trees.instance(unwrapProcessingEnvironment(env));
-		} catch (IllegalArgumentException e) {
-		    trees = null;
-		    messager.printMessage(Diagnostic.Kind.NOTE, 
-		        "Trees unavailable. env class: " + env.getClass().getName());
-		}
-		
 	}
 	
 	@Override
 	public Set<String> getSupportedAnnotationTypes() {
 		Set<String> annotations = new LinkedHashSet<String>();
 		annotations.add(GeneratorTarget.class.getCanonicalName());
-		annotations.add(Literal.class.getCanonicalName());
+		annotations.add(Once.class.getCanonicalName());
 		annotations.add(Template.class.getCanonicalName());
 		return annotations;		
 	}
@@ -144,11 +133,11 @@ public class JsonClassGenerator extends AbstractProcessor {
 			}		
 			
 			for (Element enclosed : generatorTargetClass.getEnclosedElements()) {
-				if (null != enclosed.getAnnotation(Template.class)) {
-					result.merge(buildTemplates(enclosed, generatorTargetElement, data));
+				if (null != enclosed.getAnnotation(Template.class)) {			
+					result.merge(buildTemplate(enclosed, generatorTargetElement, data));
 				}
-				if (null != enclosed.getAnnotation(Literal.class)) {
-					// copy literal
+				if (null != enclosed.getAnnotation(Once.class)) {
+					result.merge(buildOnce(enclosed, generatorTargetElement));
 				}
 			}
 			
@@ -158,7 +147,7 @@ public class JsonClassGenerator extends AbstractProcessor {
 		
 	}
 	
-	private ProcessorResult buildTemplates(Element template, Element generatorTarget, List<JsonNode> data) {
+	private ProcessorResult buildTemplate(Element template, Element generatorTarget, List<JsonNode> data) {
 		
 		ProcessorResult result = new ProcessorResult();
 		
@@ -222,7 +211,7 @@ public class JsonClassGenerator extends AbstractProcessor {
 			);
 		} catch (IllegalAccessException e) {
 			result.error(
-					"@Target was unexpectedly an inaccessible method: " + e.getMessage(),
+					"@Template was unexpectedly an inaccessible method: " + e.getMessage(),
 					template
 			);
 		} catch (Exception e) {
@@ -235,30 +224,74 @@ public class JsonClassGenerator extends AbstractProcessor {
 		return result;
 	}
 	
-	private ProcessorResult buildLiterals(Element literal, Element generatorTarget) {
+	private ProcessorResult buildOnce(Element once, Element generatorTarget) {
 		
 		ProcessorResult result = new ProcessorResult();
 		
-		LiteralKind kind;
-		switch (literal.getKind()) {
-			case FIELD: 
-				kind = LiteralKind.FIELD;
-				break;
-			case METHOD:
-				kind = LiteralKind.METHOD;
-				break;
-			case CLASS:
-				kind = LiteralKind.TYPE;
-				break;
-			default:
+		try {
+			
+			Class<?> templateClass = Class.forName(
+					((TypeElement) generatorTarget).getQualifiedName().toString()
+					);
+			
+			java.lang.reflect.Method method = templateClass.getMethod(once.getSimpleName().toString());
+			
+			AnySpec anySpec;
+			Object spec = method.invoke(null);
+		
+			if (spec instanceof FieldSpec) {
+				anySpec = new AnySpec((FieldSpec) spec);
+			} else if (spec instanceof MethodSpec) {
+				anySpec = new AnySpec((MethodSpec) spec);
+			} else if (spec instanceof TypeSpec) {
+				anySpec = new AnySpec((TypeSpec) spec);
+			} else {
 				result.error(
-						"@Literal was an unexpected element kind: " + literal.getKind().toString(),
-						literal
+						"@Once method returned an unexpected type",
+						once
 				);
 				return result;
+			}
+			
+			if (result.members.containsKey(generatorTarget)) {
+				result.members.get(generatorTarget).add(anySpec);
+			} else {
+				List<AnySpec> anySpecs = new ArrayList<AnySpec>();
+				anySpecs.add(anySpec);
+				result.members.put(generatorTarget, anySpecs);
+			}
+			
+		} catch (ClassNotFoundException e) {
+			result.error(
+					"@Once was unexpectedly not enclosed in a @GeneratorTarget: " + e.getMessage(),
+					once
+			);
+		} catch (NoSuchMethodException e) {
+			result.error(
+					"@Once was unexpectedly not applied to a method: " + e.getMessage(),
+					once
+			);
+		} catch (IllegalArgumentException e) {
+			result.error(
+					"@Once method unexpectedly had the wrong signature: " + e.getMessage(),
+					once
+			);
+		} catch (InvocationTargetException e) {
+			result.error(
+					"@Once method threw an exception: " + e.getCause().getMessage(),
+					once
+			);
+		} catch (IllegalAccessException e) {
+			result.error(
+					"@Once was unexpectedly an inaccessible method: " + e.getMessage(),
+					once
+			);
+		} catch (Exception e) {
+			result.error(
+					"@Once ran into an unexpected exception: " + e.getMessage(), 
+					once
+			);
 		}
-		
-		
 		
 		return result; 
 		
@@ -268,9 +301,8 @@ public class JsonClassGenerator extends AbstractProcessor {
 		
 		// ProcessorResult.errored is WRITE ONLY in the validation checks. It should never be READ to be used in control flow during validation.
 		// AFTER validation, errored can be read to see if it is safe to generate the classes. 
+		// This is to ensure that all errors are collected and presented to the user.
 		ProcessorResult result = new ProcessorResult();
-		
-		// TODO add a validation NOTE for the processing environment
 		
 		for (Element generatorTargetElement : roundEnv.getElementsAnnotatedWith(GeneratorTarget.class)) {
 			
@@ -320,14 +352,53 @@ public class JsonClassGenerator extends AbstractProcessor {
 			
 		}
 		
-		for (Element literalElement : roundEnv.getElementsAnnotatedWith(Literal.class)) {
+		for (Element onceElement : roundEnv.getElementsAnnotatedWith(Once.class)) {
 			
-			// Check that the @Literal annotation is inside of a type with the @GeneratorTarget annotation.
-			Element enclosing = literalElement.getEnclosingElement();
+			ExecutableElement onceMethod = (ExecutableElement) onceElement;
+			
+			// Check that the @Once annotation is inside of a type with the @GeneratorTarget annotation.
+			Element enclosing = onceElement.getEnclosingElement();
 			if (null == enclosing.getAnnotation(GeneratorTarget.class)) {
 				result.error( 
-						"@Literal can only be used inside a type annotated with @GeneratorTarget", 
-						literalElement
+						"@Once can only be used inside a type annotated with @GeneratorTarget", 
+						onceElement
+				);
+				continue;
+			}
+			
+			if (!onceMethod.getModifiers().contains(Modifier.PUBLIC)) {
+				result.error( 
+						"@Once methods must be public", 
+						onceElement
+				);
+				continue;
+			}
+			
+			if (!onceMethod.getModifiers().contains(Modifier.STATIC)) {
+				result.error(
+						"@Once methods must be static", 
+						onceElement
+				);
+				continue;
+			}
+			
+			TypeMirror returnType = onceMethod.getReturnType();
+			boolean validReturn = typeUtils.isSameType(returnType, elementUtils.getTypeElement("com.squareup.javapoet.FieldSpec").asType())
+				    || typeUtils.isSameType(returnType, elementUtils.getTypeElement("com.squareup.javapoet.MethodSpec").asType())
+				    || typeUtils.isSameType(returnType, elementUtils.getTypeElement("com.squareup.javapoet.TypeSpec").asType());
+			if (!validReturn) {
+				result.error( 
+						"@Once must return a FieldSpec, MethodSpec, or TypeSpec", 
+						onceElement
+				);
+				continue;
+			}
+			
+			List<? extends VariableElement> templateParams = onceMethod.getParameters();
+			if (0 != templateParams.size()) {
+				result.error( 
+						"@Once methods must take zero parameters", 
+						onceElement
 				);
 				continue;
 			}
@@ -385,6 +456,26 @@ public class JsonClassGenerator extends AbstractProcessor {
 				continue;
 			}
 			
+			Template templateAnnotation = templateElement.getAnnotation(Template.class);
+			boolean iterated = !"".equals(templateAnnotation.iterator());
+			TypeMirror jsonNode = elementUtils.getTypeElement("com.fasterxml.jackson.databind.JsonNode").asType();
+
+			List<? extends VariableElement> params = templateMethod.getParameters();
+			int expected = iterated ? 2 : 1;
+			boolean validParams = params.size() == expected;
+			for (int i = 0; validParams && i < params.size(); i++) {
+			    validParams = typeUtils.isSameType(params.get(i).asType(), jsonNode);
+			}
+			if (!validParams) {
+			    result.error(
+			        iterated
+			            ? "@Template with an iterator must take exactly two JsonNode parameters: (root, item)"
+			            : "@Template methods must take exactly one JsonNode parameter",
+			            templateElement
+			    );
+			    continue;
+			}
+			
 		}
 		
 		return result;
@@ -418,31 +509,6 @@ public class JsonClassGenerator extends AbstractProcessor {
 		
 	}
 	
-	private ProcessingEnvironment unwrapProcessingEnvironment(ProcessingEnvironment env) {
-		
-		try {
-			
-			// Eclipse
-			Class<?> apiWrappers = env.getClass()
-					.getClassLoader()
-					.loadClass("org.eclipse.jdt.internal.apt.pluggable.core.dispatch.IdeProcessingEnvImpl");
-			java.lang.reflect.Field delegateField = apiWrappers.getDeclaredField("_compilerEnv");
-			delegateField.setAccessible(true);
-			ProcessingEnvironment unwrapped = (ProcessingEnvironment) delegateField.get(env);
-			return (null != unwrapped) ? unwrapped : env;
-			
-		} catch (Throwable ignored) {
-			messager.printMessage(
-					Diagnostic.Kind.NOTE, 
-					"Problem unwrapping processing environment: " + ignored.getMessage()
-			);
-			return env; // not in an IDE compiler environment
-		}
-		
-	}
-	
-	private static enum LiteralKind { FIELD, METHOD, TYPE }
-	
 	private static class ProcessorMessage {
 		final Diagnostic.Kind kind;
 		final String message;
@@ -459,37 +525,22 @@ public class JsonClassGenerator extends AbstractProcessor {
 		final FieldSpec field;
 		final MethodSpec method;
 		final TypeSpec type;
-		final CodeBlock literal;
-		final LiteralKind literalKind;
 		
 		AnySpec(FieldSpec field) { 
 			this.field = field; 
 			this.method = null;
 			this.type = null;
-			this.literal = null;
-			this.literalKind = null;
 		}
 		AnySpec(MethodSpec method) {
 			this.field = null;
 			this.method = method;
 			this.type = null;
-			this.literal = null;
-			this.literalKind = null;
 		}
 		AnySpec(TypeSpec type) { 
 			this.field = null;
 			this.method = null;
 			this.type = type;
-			this.literal = null;
-			this.literalKind = null; 
 		}
-		AnySpec(CodeBlock literal, LiteralKind kind) { 
-			this.field = null;
-			this.method = null;
-			this.type = null;
-			this.literal = literal;
-			this.literalKind = kind;
-		}	
 	}
 	
 	private static class ProcessorResult {

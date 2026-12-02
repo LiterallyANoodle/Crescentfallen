@@ -8,7 +8,7 @@ import java.lang.annotation.Target;
 /**
  * Marks a class as being a template for generating one or more classes.
  *  
- * <p>Used with {@link Literal} and {@link Template} to describe the classes to generate. 
+ * <p>Used with {@link Once} and {@link Template} to describe the classes to generate. 
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.CLASS)

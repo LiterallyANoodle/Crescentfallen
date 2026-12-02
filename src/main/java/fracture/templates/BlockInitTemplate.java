@@ -6,10 +6,13 @@ import java.util.List;
 import javax.lang.model.element.Modifier;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.squareup.javapoet.ClassName;
 import com.squareup.javapoet.FieldSpec;
+import com.squareup.javapoet.ParameterizedTypeName;
 
+import fracture.mod.init.BlockOfCenturium;
 import generator.annotation.GeneratorTarget;
-import generator.annotation.Literal;
+import generator.annotation.Once;
 import generator.annotation.Template;
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
@@ -17,9 +20,17 @@ import net.minecraft.block.material.Material;
 @GeneratorTarget(packageLocation="fracture.mod.init", generatedClassName="BlockInit", dataDirectory="src/main/resources/assets/fracture/templates/")
 public class BlockInitTemplate {
 	
-	@Literal
-	public static final List<Block> BLOCKS = new ArrayList<Block>();
+	// public static final List<Block> BLOCKS = new ArrayList<Block>();
+	@Once
+	public static FieldSpec blocksArray() {
+		return FieldSpec.builder(ParameterizedTypeName.get(ClassName.get(ArrayList.class), ClassName.get(Block.class)), "BLOCKS")
+				.addModifiers(Modifier.PUBLIC, Modifier.STATIC, Modifier.FINAL)
+				.initializer("new $T()", ParameterizedTypeName.get(ClassName.get(ArrayList.class), ClassName.get(Block.class)))
+				.build();
+	}
 	
+	
+	// public static final Block BLOCK_<name> = new BlockOf<name>("block_<name>", Material.<material>);
 	@Template
 	public static FieldSpec metaBlockRegistration(JsonNode root) {
 		

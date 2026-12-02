@@ -14,4 +14,8 @@ import java.lang.annotation.Target;
  */
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.CLASS)
-public @interface Template {}
+public @interface Template {
+	/** The name of the JSON array for which this @Template should repeat itself over within a single generated class. 
+	 *  If no iterator is provided, the @Template will only be called once per generated class. */
+	public String iterator() default "";
+}
